@@ -1,0 +1,18 @@
+{
+  "compilerOptions": {
+    "target": "ESNext",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "lib": ["ESNext"],
+    "strict": true,
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "skipLibCheck": true,
+    "typeRoots": ["../plugins/node_modules/@types"],
+    "types": ["node"],
+    "paths": {
+      "@oh-my-pi/pi-coding-agent": ["./../plugins/node_modules/@oh-my-pi/pi-coding-agent/dist/types/index.d.ts"]
+    }
+  },
+  "include": ["extension.ts", "lib/*.ts"]
+}

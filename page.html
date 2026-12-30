@@ -1,0 +1,666 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MR reviews</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23fc6d26'/%3E%3Cg fill='none' stroke='%23fff' stroke-width='2.5' stroke-linecap='round'%3E%3Ccircle cx='10' cy='8' r='3'/%3E%3Ccircle cx='10' cy='24' r='3'/%3E%3Ccircle cx='22' cy='24' r='3'/%3E%3Cpath d='M10 11v10M22 21v-5a5 5 0 0 0-5-5h-4'/%3E%3C/g%3E%3C/svg%3E">
+<style>
+	/* Review desk: one bold element (the paste-a-link bar and its step track), a quiet ledger of MRs below. */
+	:root {
+		color-scheme: light dark;
+		--bg: #eef1f4; --surface: #ffffff; --ink: #18222d; --muted: #5b6876; --line: #d5dbe2; --wash: #e6eaef;
+		--signal: #d9531a; --signal-ink: #ffffff;
+		--ok: #16794a; --warn: #956000; --err: #bf3328; --info: #2a60c4;
+		--sans: "SF Pro Text", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+		--mono: "SF Mono", ui-monospace, Menlo, monospace;
+	}
+	@media (prefers-color-scheme: dark) {
+		:root {
+			--bg: #0d141b; --surface: #131c25; --ink: #e2e9f0; --muted: #8796a6; --line: #24313e; --wash: #18232e;
+			--signal: #ff7a3d; --signal-ink: #1a0d05;
+			--ok: #4cc488; --warn: #e3a440; --err: #f2766b; --info: #77a7ff;
+		}
+	}
+	* { box-sizing: border-box; }
+	body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.5 var(--sans); -webkit-font-smoothing: antialiased; }
+	a { color: inherit; }
+	:focus-visible { outline: 2px solid var(--signal); outline-offset: 2px; border-radius: 4px; }
+	.wrap { max-width: 1040px; margin: 0 auto; padding: 0 24px; }
+
+	/* Masthead and the one-step bar */
+	.mast { padding: 28px 0 20px; }
+	.brand { display: flex; align-items: center; gap: 10px; }
+	.brand svg { flex: none; }
+	h1 { margin: 0; font-size: 20px; font-weight: 650; letter-spacing: -0.015em; }
+	.who { margin-left: auto; color: var(--muted); font-size: 13px; }
+	form.go { display: flex; gap: 8px; margin-top: 18px; }
+	form.go input { flex: 1; min-width: 0; height: 46px; padding: 0 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--ink); font: 15px var(--sans); }
+	form.go input::placeholder { color: var(--muted); }
+	form.go input:focus { outline: none; border-color: var(--signal); box-shadow: 0 0 0 3px color-mix(in srgb, var(--signal) 22%, transparent); }
+	.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; border-radius: 10px; font: 600 14px var(--sans); cursor: pointer; white-space: nowrap; text-decoration: none; }
+	.btn.primary { height: 46px; padding: 0 20px; border: 0; background: var(--signal); color: var(--signal-ink); }
+	.btn.primary:hover { background: color-mix(in srgb, var(--signal) 88%, var(--ink)); }
+	.btn.quiet { height: 32px; padding: 0 12px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); }
+	.btn.quiet:hover { border-color: var(--signal); }
+	.btn:disabled { cursor: progress; opacity: .75; }
+	.hint { margin: 8px 2px 0; color: var(--muted); font-size: 12.5px; }
+	.hint.err { color: var(--err); }
+
+	/* Step track: the sequence of starting a review */
+	.track { margin-top: 14px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+	.track[data-state="error"] { border-color: color-mix(in srgb, var(--err) 45%, var(--line)); }
+	.track[data-state="done"] { border-color: color-mix(in srgb, var(--ok) 40%, var(--line)); }
+	.steps { display: flex; gap: 0; margin: 0; padding: 0; list-style: none; }
+	.steps li { flex: 1; display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; font-weight: 550; min-width: 0; }
+	.steps li:not(:last-child)::after { content: ""; flex: 1; height: 1px; margin: 0 10px; background: var(--line); }
+	.steps li.done:not(:last-child)::after { background: var(--ok); }
+	.steps li.active, .steps li.done { color: var(--ink); }
+	.mark { flex: none; width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid var(--line); display: grid; place-items: center; }
+	.done .mark { border-color: var(--ok); background: var(--ok); }
+	.done .mark::before { content: ""; width: 8px; height: 4px; margin-top: -2px; border: 2px solid var(--surface); border-top: 0; border-right: 0; transform: rotate(-45deg); }
+	.failed .mark { border-color: var(--err); background: var(--err); }
+	.failed .mark::before { content: "!"; color: var(--surface); font: 700 11px/1 var(--sans); }
+	.active .mark, .spin { border: 2px solid color-mix(in srgb, var(--signal) 25%, transparent); border-top-color: var(--signal); animation: spin .8s linear infinite; }
+	.spin { display: inline-block; width: 14px; height: 14px; border-radius: 50%; flex: none; }
+	.btn.primary .spin { border-color: color-mix(in srgb, var(--signal-ink) 30%, transparent); border-top-color: var(--signal-ink); }
+	@keyframes spin { to { transform: rotate(360deg); } }
+	@media (prefers-reduced-motion: reduce) {
+		.active .mark, .spin { animation: pulse 1.6s ease-in-out infinite; }
+		@keyframes pulse { 50% { opacity: .35; } }
+	}
+	.now { display: flex; gap: 12px; margin-top: 10px; font-size: 12.5px; color: var(--muted); }
+	.now .line { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+	.now time { font-variant-numeric: tabular-nums; }
+	.outcome { display: flex; align-items: flex-start; gap: 14px; margin-top: 12px; }
+	.outcome p { margin: 0; flex: 1; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+	.outcome p.err { color: var(--err); }
+
+	/* Ledger */
+	nav.tabs { display: flex; align-items: flex-end; gap: 2px; border-bottom: 1px solid var(--line); margin-top: 8px; }
+	.tab { border: 0; background: none; color: var(--muted); font: 600 14px var(--sans); padding: 10px 12px; margin-bottom: -1px; border-bottom: 2px solid transparent; cursor: pointer; }
+	.tab[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--signal); }
+	.tab .n { margin-left: 6px; font-weight: 500; color: var(--muted); font-variant-numeric: tabular-nums; }
+	.tools { margin-left: auto; display: flex; gap: 8px; padding-bottom: 8px; }
+	input[type=search] { width: 320px; height: 32px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font: 13px var(--sans); }
+	input[type=search]:focus { outline: none; border-color: var(--signal); box-shadow: 0 0 0 3px color-mix(in srgb, var(--signal) 22%, transparent); }
+
+	/* Filter bar */
+	.filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+	.filters select { height: 30px; max-width: 240px; padding: 0 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font: 13px var(--sans); }
+	.filters select.set { border-color: var(--signal); }
+	.chip { height: 30px; padding: 0 11px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--muted); font: 550 12.5px var(--sans); cursor: pointer; white-space: nowrap; }
+	.chip:hover { border-color: var(--signal); color: var(--ink); }
+	.chip[aria-pressed="true"] { background: var(--signal); border-color: var(--signal); color: var(--signal-ink); }
+	.chip[hidden] { display: none; }
+	.filters .count { margin-left: auto; color: var(--muted); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+	.linkish { border: 0; background: none; color: var(--signal); font: 600 12.5px var(--sans); cursor: pointer; padding: 0 2px; }
+	.linkish[hidden] { display: none; }
+	.syntax { position: relative; }
+	.syntax summary { list-style: none; cursor: pointer; width: 32px; height: 32px; display: grid; place-items: center; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--muted); font: 600 13px var(--sans); }
+	.syntax summary::-webkit-details-marker { display: none; }
+	.syntax .pop { position: absolute; right: 0; top: 38px; z-index: 5; width: 360px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); box-shadow: 0 8px 28px rgb(0 0 0 / .18); font-size: 12.5px; color: var(--muted); }
+	.syntax .pop p { margin: 0 0 6px; }
+	.syntax .pop dl { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; margin: 0; }
+	.syntax .pop dt { font: 12px var(--mono); color: var(--ink); }
+	.syntax .pop dd { margin: 0; }
+	mark { background: color-mix(in srgb, var(--signal) 30%, transparent); color: inherit; border-radius: 2px; }
+	main { padding-bottom: 64px; }
+	.mr { display: grid; grid-template-columns: 1fr auto; gap: 4px 20px; padding: 16px 12px; margin: 0 -12px; border-bottom: 1px solid var(--line); border-radius: 8px; }
+	.mr:hover { background: var(--wash); }
+	.title { font-size: 15px; font-weight: 600; line-height: 1.35; }
+	.title a { text-decoration: none; }
+	.title a:hover { text-decoration: underline; text-underline-offset: 2px; }
+	.draft { color: var(--muted); font-weight: 500; }
+	.meta { display: flex; flex-wrap: wrap; gap: 4px 14px; color: var(--muted); font-size: 12.5px; }
+	.ref, .branch { font: 12px var(--mono); }
+	.ref { color: var(--ink); }
+	.pills { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+	.pill { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; padding: 1px 9px 1px 8px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); white-space: nowrap; text-decoration: none; }
+	.pill::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: .7; }
+	.pill.ok { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 35%, var(--line)); }
+	.pill.warn { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 35%, var(--line)); }
+	.pill.err { color: var(--err); border-color: color-mix(in srgb, var(--err) 35%, var(--line)); }
+	.pill.info { color: var(--info); border-color: color-mix(in srgb, var(--info) 35%, var(--line)); }
+	.pill.loading::before { animation: pulse 1.2s ease-in-out infinite; }
+	@keyframes pulse { 50% { opacity: .2; } }
+	.actions { grid-row: 1 / span 3; grid-column: 2; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+	.actions .gl { font-size: 12px; color: var(--muted); }
+	.mr .slot { grid-column: 1 / -1; }
+	.mr .slot:empty { display: none; }
+	.empty, .error { padding: 56px 0; color: var(--muted); }
+	.error { color: var(--err); }
+	@media (max-width: 680px) {
+		form.go { flex-direction: column; }
+		.mr { grid-template-columns: 1fr; }
+		.actions { grid-row: auto; grid-column: 1; flex-direction: row; align-items: center; }
+		.steps li { font-size: 0; }
+		.tools input[type=search] { width: 150px; }
+		.filters .count { margin-left: 0; }
+	}
+</style>
+</head>
+<body>
+<div class="wrap">
+	<header class="mast">
+		<div class="brand">
+			<svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#fc6d26"/><g fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round"><circle cx="10" cy="8" r="3"/><circle cx="10" cy="24" r="3"/><circle cx="22" cy="24" r="3"/><path d="M10 11v10M22 21v-5a5 5 0 0 0-5-5h-4"/></g></svg>
+			<h1>MR reviews</h1>
+			<span class="who" id="who"></span>
+		</div>
+		<form class="go" id="go" autocomplete="off" novalidate>
+			<input id="mr-url" type="url" placeholder="Paste a GitLab merge request link" spellcheck="false" aria-label="GitLab merge request link">
+			<button class="btn primary" id="go-btn" type="submit">Clone &amp; review</button>
+		</form>
+		<p class="hint" id="go-hint">Checks the MR out under <span id="root">/tmp/reviews</span> (one shared clone per project, a worktree per MR), starts omp on it in tmux, and opens the review.</p>
+		<div id="go-slot"></div>
+	</header>
+	<nav class="tabs" role="tablist">
+		<button class="tab" role="tab" data-mode="tagged" aria-selected="true">Waiting on you<span class="n" id="n-tagged"></span></button>
+		<button class="tab" role="tab" data-mode="mine" aria-selected="false">Your MRs<span class="n" id="n-mine"></span></button>
+		<div class="tools">
+			<input type="search" id="q" placeholder="Search  (press /, try author: or is:draft)" autocomplete="off" spellcheck="false" aria-label="Fuzzy search by title, project, author, reviewer or branch">
+			<details class="syntax">
+				<summary title="Search syntax" aria-label="Search syntax">?</summary>
+				<div class="pop">
+					<p>Words match fuzzily (<code>sacp</code> finds super-analyst-control-plane) and all must match. <code>"quoted"</code> matches exactly; <code>-word</code> excludes.</p>
+					<dl>
+						<dt>author:nihar</dt><dd>opened by (also <code>by:</code>)</dd>
+						<dt>reviewer:anna</dt><dd>has that reviewer</dd>
+						<dt>project:alphaclaw</dt><dd>project path (also <code>repo:</code>)</dd>
+						<dt>branch:fix</dt><dd>source or target branch</dd>
+						<dt>target:main</dt><dd>target branch</dd>
+						<dt>is:draft</dt><dd>also <code>is:cloned</code>, <code>is:approved</code>, <code>is:fresh</code> (24 h)</dd>
+						<dt>has:threads</dt><dd>also <code>has:conflicts</code>, <code>has:comments</code></dd>
+						<dt>ci:failed</dt><dd>pipeline status (<code>ci:run</code>, <code>ci:success</code>)</dd>
+						<dt>-is:draft</dt><dd>a leading <code>-</code> negates any of these</dd>
+					</dl>
+				</div>
+			</details>
+			<button class="btn quiet" id="refresh" title="Reload from GitLab">Reload</button>
+		</div>
+	</nav>
+	<div class="filters" id="filters">
+		<select id="f-project" aria-label="Project"></select>
+		<select id="f-person" aria-label="Person"></select>
+		<button class="chip" data-chip="needsMe" aria-pressed="false" title="You have not approved it yet">Not approved by me</button>
+		<button class="chip" data-chip="ciFailed" aria-pressed="false">CI failed</button>
+		<button class="chip" data-chip="threads" aria-pressed="false">Open threads</button>
+		<button class="chip" data-chip="conflicts" aria-pressed="false">Conflicts</button>
+		<button class="chip" data-chip="fresh" aria-pressed="false" title="Updated in the last 24 hours">Updated today</button>
+		<button class="chip" data-chip="cloned" aria-pressed="false">Checked out</button>
+		<button class="chip" data-chip="noDrafts" aria-pressed="false">Hide drafts</button>
+		<select id="f-sort" aria-label="Sort">
+			<option value="auto">Best match, then recent</option>
+			<option value="updated">Recently updated</option>
+			<option value="oldest">Least recently updated</option>
+			<option value="created">Newest</option>
+			<option value="comments">Most comments</option>
+			<option value="threads">Most open threads</option>
+			<option value="project">Project</option>
+		</select>
+		<span class="count" id="count"></span>
+		<button class="linkish" id="clear" hidden>Clear filters</button>
+	</div>
+	<main id="list"></main>
+</div>
+<script>
+const token = new URLSearchParams(location.search).get("t");
+const q = (p) => `${p}${p.includes("?") ? "&" : "?"}t=${token}`;
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const cache = { tagged: null, mine: null };
+const details = new Map();
+const jobs = new Map(); // MR URL -> latest job
+let mode = location.hash === "#mine" ? "mine" : "tagged";
+let me = "";
+let barUrl = null;
+
+function ago(iso) {
+	const s = (Date.now() - new Date(iso)) / 1000;
+	if (s < 3600) return `${Math.max(1, Math.round(s / 60))}m ago`;
+	if (s < 86400) return `${Math.round(s / 3600)}h ago`;
+	return `${Math.round(s / 86400)}d ago`;
+}
+
+const PIPE = { success: "ok", failed: "err", canceled: "warn", running: "info", pending: "info", created: "info", manual: "warn" };
+const MERGE = { mergeable: ["ok", "mergeable"], requested_changes: ["err", "changes requested"], not_approved: ["warn", "needs approval"], conflict: ["err", "conflicts"], need_rebase: ["warn", "needs rebase"], ci_must_pass: ["warn", "CI must pass"], ci_still_running: ["info", "CI running"], discussions_not_resolved: ["warn", "threads open"], draft_status: ["", "draft"], blocked_status: ["err", "blocked"], security_policy_violations: ["warn", "approval rules"], not_open: ["", "closed"] };
+const REVIEWER = { unreviewed: ["warn", "not reviewed"], reviewed: ["info", "reviewed"], requested_changes: ["err", "changes requested"], approved: ["ok", "approved"], unapproved: ["warn", "unapproved"], review_started: ["info", "review started"] };
+
+function detailPills(m, d) {
+	if (!d) return `<span class="pill loading">loading status</span>`;
+	if (d.error) return `<span class="pill err">status: ${esc(d.error)}</span>`;
+	const out = [];
+	if (mode === "tagged") {
+		const mine = d.approvedBy.includes(me) ? ["ok", "you approved"] : (REVIEWER[(d.reviewers.find((r) => r.username === me) || {}).state] || ["warn", "not reviewed"]).map((x, i) => (i ? `you: ${x}` : x));
+		out.push(`<span class="pill ${mine[0]}">${esc(mine[1])}</span>`);
+		if (d.unresolvedMine) out.push(`<span class="pill warn">${d.unresolvedMine} of your threads open</span>`);
+	} else {
+		for (const r of d.reviewers) {
+			const s = d.approvedBy.includes(r.username) ? ["ok", "approved"] : REVIEWER[r.state] || ["", r.state];
+			out.push(`<span class="pill ${s[0]}">@${esc(r.username)}: ${esc(s[1])}</span>`);
+		}
+		if (!d.reviewers.length) out.push(`<span class="pill warn">no reviewers</span>`);
+	}
+	if (d.pipeline) out.push(`<a class="pill ${PIPE[d.pipeline] || ""}" href="${esc(d.pipelineUrl)}" target="_blank">CI ${esc(d.pipeline)}</a>`);
+	const ms = MERGE[d.mergeStatus];
+	if (ms) out.push(`<span class="pill ${ms[0]}">${esc(ms[1])}</span>`);
+	if (d.approvedBy.length) out.push(`<span class="pill ok">${d.approvedBy.length} approval${d.approvedBy.length > 1 ? "s" : ""}</span>`);
+	if (d.unresolved) out.push(`<span class="pill warn">${d.unresolved}${d.discussionsCapped ? "+" : ""} open thread${d.unresolved > 1 ? "s" : ""}</span>`);
+	if (d.behind) out.push(`<span class="pill ${d.behind > 20 ? "warn" : ""}">${d.behind} behind ${esc(m.target)}</span>`);
+	return out.join("");
+}
+
+// ---------- review jobs ----------
+
+const STEPS = [["lookup", "Look up"], ["checkout", "Check out"], ["launch", "Start omp"], ["open", "Open review"]];
+const running = (job) => job && !job.endedAt;
+const clock = (ms) => { const s = Math.round(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
+
+function trackHTML(job) {
+	if (!job) return "";
+	const at = job.step === "done" ? STEPS.length : STEPS.findIndex(([k]) => k === job.step);
+	const state = job.error ? "error" : job.endedAt ? "done" : "running";
+	const steps = STEPS.map(([, label], i) => {
+		const cls = i < at ? "done" : i === at ? (job.error ? "failed" : "active") : "";
+		const name = i === 1 && /^Cloning/.test(job.line) && i === at ? "Clone" : label;
+		return `<li class="${cls}"><span class="mark"></span>${esc(name)}</li>`;
+	}).join("");
+	const elapsed = clock((job.endedAt || Date.now()) - job.startedAt);
+	let foot;
+	if (job.error) {
+		foot = `<div class="outcome"><p class="err">${esc(job.error)}</p></div>`;
+	} else if (job.result) {
+		const open = job.result.reviewUrl ? `<a class="btn primary" href="${esc(job.result.reviewUrl)}" target="_blank" rel="noopener">Open review</a>` : "";
+		foot = `<div class="outcome"><p>${esc(job.result.message)}</p>${open}</div>`;
+	} else {
+		foot = `<div class="now"><span class="line">${esc(job.line)}</span><time>${elapsed}</time></div>`;
+	}
+	return `<div class="track" data-state="${state}" aria-live="polite"><ol class="steps">${steps}</ol>${foot}</div>`;
+}
+
+function buttonHTML(url, idle) {
+	return running(jobs.get(url)) ? `<span class="spin" aria-hidden="true"></span>Working` : idle;
+}
+
+function paint(url) {
+	const job = jobs.get(url);
+	for (const slot of document.querySelectorAll(".mr .slot")) if (slot.dataset.url === url) slot.innerHTML = trackHTML(job);
+	for (const btn of document.querySelectorAll("button.review")) {
+		if (btn.dataset.url !== url) continue;
+		btn.disabled = running(job);
+		btn.innerHTML = buttonHTML(url, btn.dataset.idle);
+	}
+	if (url === barUrl) {
+		document.getElementById("go-slot").innerHTML = trackHTML(job);
+		const go = document.getElementById("go-btn");
+		go.disabled = running(job);
+		go.innerHTML = buttonHTML(url, "Clone &amp; review");
+	}
+}
+
+async function follow(job) {
+	jobs.set(job.url, job);
+	paint(job.url);
+	while (running(job)) {
+		await sleep(600);
+		try {
+			const r = await fetch(q(`/api/job?id=${job.id}`));
+			if (r.ok) job = await r.json();
+			else job = { ...job, error: (await r.json()).error || r.statusText, endedAt: Date.now() };
+		} catch (err) {
+			job = { ...job, error: `Lost the omp page server: ${err.message || err}`, endedAt: Date.now() };
+		}
+		jobs.set(job.url, job);
+		paint(job.url);
+	}
+	if (job.result) {
+		// The row now has a checkout; the next render shows "Review" instead of "Clone & review".
+		for (const c of Object.values(cache)) for (const m of c?.mrs || []) if (m.url === job.url) m.checkout = job.result.dir;
+		for (const btn of document.querySelectorAll("button.review")) if (btn.dataset.url === job.url) btn.dataset.idle = "Review";
+		paint(job.url);
+	}
+}
+
+async function startReview(url) {
+	const r = await fetch(q("/api/review"), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ url }) });
+	const body = await r.json();
+	if (!r.ok || !body.ok) throw new Error(body.error || r.statusText);
+	if (!running(jobs.get(body.job.url))) follow(body.job);
+	return body.job;
+}
+
+// ---------- ledger ----------
+
+// ---------- search and filters ----------
+
+const FKEY = "mr-reviews.filters";
+const filters = { project: "", person: { tagged: "", mine: "" }, sort: "auto", chips: [], ...JSON.parse(localStorage.getItem(FKEY) || "{}") };
+const saveFilters = () => localStorage.setItem(FKEY, JSON.stringify(filters));
+const DAY = 86_400_000;
+const detailOf = (m) => details.get(`${m.projectId}!${m.iid}`);
+const loaded = (d) => d && !d.error;
+
+/** True when hay[i] starts a word: string start, after a separator, or a camelCase hump. */
+function boundary(hay, i) {
+	if (i === 0) return true;
+	const prev = hay[i - 1];
+	return /[\s/_\-.:!#@[\]()]/.test(prev) || (prev === prev.toLowerCase() && hay[i] !== hay[i].toLowerCase());
+}
+
+/**
+ * fzf-style match of a lowercase `needle` in `hay`: the matched positions and a score, or null. A substring
+ * scores highest (more at a word start); otherwise the characters must appear in order, and a scattered match
+ * that hits few word starts or runs is rejected as noise.
+ */
+function fuzzy(needle, hay) {
+	const low = hay.toLowerCase();
+	let at = low.indexOf(needle);
+	if (at >= 0) {
+		for (let i = at; i >= 0; i = low.indexOf(needle, i + 1)) if (boundary(hay, i)) { at = i; break; }
+		return { score: 100 + needle.length * 4 + (boundary(hay, at) ? 30 : 0), pos: Array.from(needle, (_, k) => at + k) };
+	}
+	let i = 0, end = -1;
+	for (let j = 0; j < low.length && i < needle.length; j++) if (low[j] === needle[i]) { i++; end = j; }
+	if (i < needle.length) return null;
+	// Walk back from the end of the leftmost match, so the matched span is as tight as possible.
+	const pos = new Array(needle.length);
+	for (let j = end, k = needle.length - 1; k >= 0; j--) if (low[j] === needle[k]) pos[k--] = j;
+	let score = 0;
+	pos.forEach((p, k) => {
+		score += 2 + (boundary(hay, p) ? 8 : 0) + (k && p === pos[k - 1] + 1 ? 6 : 0);
+		if (k) score -= Math.min(p - pos[k - 1] - 1, 10) * 0.5;
+	});
+	return score >= needle.length * 4 ? { score, pos } : null;
+}
+
+const exact = (needle, hay) => {
+	const at = hay.toLowerCase().indexOf(needle);
+	return at < 0 ? null : { score: 150 + needle.length * 4, pos: Array.from(needle, (_, k) => at + k) };
+};
+
+/** Fields plain words search, with how much a match in each counts. */
+const FIELDS = [["title", 1], ["ref", 0.9], ["project", 0.85], ["author", 0.9], ["reviewers", 0.8], ["source", 0.75], ["target", 0.6]];
+const fieldText = (m, f) => (f === "reviewers" ? m.reviewers.join(" ") : m[f] || "");
+
+const QUALIFIERS = {
+	author: (v, m) => fuzzy(v, m.author), by: (v, m) => fuzzy(v, m.author),
+	reviewer: (v, m) => m.reviewers.some((r) => fuzzy(v, r)),
+	project: (v, m) => fuzzy(v, m.project), repo: (v, m) => fuzzy(v, m.project),
+	branch: (v, m) => fuzzy(v, m.source) || fuzzy(v, m.target),
+	target: (v, m) => fuzzy(v, m.target),
+	is: (v, m, d) => ({
+		draft: m.draft, cloned: !!m.checkout, "checked-out": !!m.checkout, fresh: Date.now() - new Date(m.updated) < DAY,
+		approved: loaded(d) && d.approvedBy.includes(me),
+	})[v] ?? false,
+	has: (v, m, d) => ({
+		threads: loaded(d) && d.unresolved > 0, conflicts: loaded(d) && (d.conflicts || d.mergeStatus === "conflict"), comments: m.notes > 0,
+	})[v] ?? false,
+	ci: (v, m, d) => loaded(d) && !!d.pipeline && d.pipeline.startsWith(v),
+};
+const DETAIL_QUALIFIERS = new Set(["is", "has", "ci"]);
+
+/** Splits the search box into words and `key:value` qualifiers, each optionally negated with `-`. */
+function parseQuery(text) {
+	const words = [], quals = [];
+	for (const [, neg, body] of text.matchAll(/(-?)("[^"]*"|\S+)/g)) {
+		const qm = /^(\w+):(.+)$/.exec(body);
+		if (qm && QUALIFIERS[qm[1].toLowerCase()]) {
+			quals.push({ neg: !!neg, key: qm[1].toLowerCase(), value: qm[2].replace(/^"|"$/g, "").toLowerCase() });
+			continue;
+		}
+		const quoted = body.length > 1 && body.startsWith('"') && body.endsWith('"');
+		const value = (quoted ? body.slice(1, -1) : body).toLowerCase();
+		if (value) words.push({ neg: !!neg, value, quoted });
+	}
+	return { words, quals };
+}
+
+const CHIPS = {
+	needsMe: (m, d) => loaded(d) && !d.approvedBy.includes(me),
+	ciFailed: (m, d) => loaded(d) && d.pipeline === "failed",
+	threads: (m, d) => loaded(d) && d.unresolved > 0,
+	conflicts: (m, d) => loaded(d) && (d.conflicts || d.mergeStatus === "conflict"),
+	fresh: (m) => Date.now() - new Date(m.updated) < DAY,
+	cloned: (m) => !!m.checkout,
+	noDrafts: (m) => !m.draft,
+};
+const DETAIL_CHIPS = new Set(["needsMe", "ciFailed", "threads", "conflicts"]);
+const activeChips = () => filters.chips.filter((c) => CHIPS[c] && !(c === "needsMe" && mode !== "tagged"));
+
+/** The rows that pass every filter, each with its search score and the title characters to highlight. */
+function matchRows(mrs) {
+	const { words, quals } = parseQuery(document.getElementById("q").value.trim());
+	const chips = activeChips();
+	const person = filters.person[mode];
+	const out = [];
+	for (const m of mrs) {
+		const d = detailOf(m);
+		if (filters.project && m.project !== filters.project) continue;
+		if (person && (mode === "tagged" ? m.author !== person : !m.reviewers.includes(person))) continue;
+		if (!chips.every((c) => CHIPS[c](m, d))) continue;
+		if (!quals.every((q) => !!QUALIFIERS[q.key](q.value, m, d) !== q.neg)) continue;
+		let score = 0, ok = true;
+		const marks = { title: new Set(), ref: new Set() };
+		for (const w of words) {
+			let best = null;
+			for (const [f, weight] of FIELDS) {
+				const hit = (w.quoted || w.neg ? exact : fuzzy)(w.value, fieldText(m, f));
+				if (!hit) continue;
+				if (marks[f] && !w.neg) hit.pos.forEach((p) => marks[f].add(p));
+				if (!best || hit.score * weight > best) best = hit.score * weight;
+			}
+			if (w.neg ? best !== null : best === null) { ok = false; break; }
+			if (!w.neg) score += best;
+		}
+		if (ok) out.push({ m, score, marks });
+	}
+	const by = {
+		updated: (a, b) => new Date(b.m.updated) - new Date(a.m.updated),
+		oldest: (a, b) => new Date(a.m.updated) - new Date(b.m.updated),
+		created: (a, b) => new Date(b.m.created) - new Date(a.m.created),
+		comments: (a, b) => b.m.notes - a.m.notes,
+		threads: (a, b) => ((detailOf(b.m) || {}).unresolved || 0) - ((detailOf(a.m) || {}).unresolved || 0),
+		project: (a, b) => a.m.project.localeCompare(b.m.project) || b.m.iid - a.m.iid,
+	};
+	out.sort(filters.sort === "auto" ? (a, b) => b.score - a.score || by.updated(a, b) : by[filters.sort] || by.updated);
+	return out;
+}
+
+/** Whether the visible rows depend on per-MR details that may still be loading. */
+function needsDetails() {
+	const text = document.getElementById("q").value;
+	return activeChips().some((c) => DETAIL_CHIPS.has(c)) || filters.sort === "threads" || parseQuery(text).quals.some((q) => DETAIL_QUALIFIERS.has(q.key));
+}
+
+function highlight(text, marks) {
+	if (!marks || !marks.size) return esc(text);
+	let out = "", open = false;
+	for (let i = 0; i < text.length; i++) {
+		const on = marks.has(i);
+		if (on !== open) { out += on ? "<mark>" : "</mark>"; open = on; }
+		out += esc(text[i]);
+	}
+	return open ? `${out}</mark>` : out;
+}
+
+/** Fills the project and person dropdowns from the loaded MRs, keeping the current choice. */
+function fillSelects(mrs) {
+	const count = (key) => {
+		const n = new Map();
+		for (const m of mrs) for (const v of key(m)) n.set(v, (n.get(v) || 0) + 1);
+		return [...n].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+	};
+	const fill = (el, all, entries, value, label = (v) => v) => {
+		const missing = value && !entries.some(([v]) => v === value) ? [[value, 0]] : [];
+		el.innerHTML = `<option value="">${all}</option>` + [...entries, ...missing].map(([v, n]) => `<option value="${esc(v)}">${esc(label(v))} (${n})</option>`).join("");
+		el.value = value;
+		el.classList.toggle("set", !!value);
+	};
+	fill(document.getElementById("f-project"), "All projects", count((m) => [m.project]), filters.project, (p) => p.split("/").slice(-2).join("/"));
+	const people = mode === "tagged" ? count((m) => [m.author]) : count((m) => m.reviewers);
+	fill(document.getElementById("f-person"), mode === "tagged" ? "All authors" : "All reviewers", people, filters.person[mode], (u) => `@${u}`);
+}
+
+function syncFilterBar(shown, total) {
+	for (const chip of document.querySelectorAll(".chip")) {
+		chip.setAttribute("aria-pressed", String(filters.chips.includes(chip.dataset.chip)));
+		chip.hidden = chip.dataset.chip === "needsMe" && mode !== "tagged";
+	}
+	document.getElementById("f-sort").value = filters.sort;
+	const active = !!(filters.project || filters.person[mode] || activeChips().length || document.getElementById("q").value.trim());
+	document.getElementById("count").textContent = total ? (active ? `${shown} of ${total}` : `${total} MR${total === 1 ? "" : "s"}`) : "";
+	document.getElementById("clear").hidden = !active;
+}
+
+let renderQueued = false;
+const queueRender = () => { if (!renderQueued) { renderQueued = true; setTimeout(() => { renderQueued = false; render(); }, 150); } };
+
+function card({ m, marks }) {
+	const d = details.get(`${m.projectId}!${m.iid}`);
+	const who = mode === "tagged" ? `by @${esc(m.author)}` : m.reviewers.length ? `reviewers ${m.reviewers.map((r) => "@" + esc(r)).join(", ")}` : "no reviewers";
+	const idle = m.checkout ? "Review" : "Clone &amp; review";
+	return `<article class="mr" data-key="${m.projectId}!${m.iid}">
+		<div class="title">${m.draft ? '<span class="draft">Draft: </span>' : ""}<a href="${esc(m.url)}" target="_blank">${highlight(m.title, marks?.title)}</a></div>
+		<div class="meta"><span class="ref">${highlight(m.ref, marks?.ref)}</span><span>${who}</span><span><span class="branch">${esc(m.source)}</span> into <span class="branch">${esc(m.target)}</span></span><span>updated ${ago(m.updated)}</span><span>${m.notes} comment${m.notes === 1 ? "" : "s"}</span>${m.checkout ? `<span title="${esc(m.checkout)}">checked out</span>` : ""}</div>
+		<div class="pills">${detailPills(m, d)}</div>
+		<div class="actions">
+			<button class="btn quiet review" data-url="${esc(m.url)}" data-idle="${idle}">${idle}</button>
+			<a class="gl" href="${esc(m.url)}" target="_blank">Open in GitLab</a>
+		</div>
+		<div class="slot" data-url="${esc(m.url)}"></div>
+	</article>`;
+}
+
+function render() {
+	document.querySelectorAll(".tab").forEach((t) => t.setAttribute("aria-selected", String(t.dataset.mode === mode)));
+	const list = document.getElementById("list");
+	const data = cache[mode];
+	if (!data) { syncFilterBar(0, 0); list.innerHTML = `<div class="empty"><span class="spin" aria-hidden="true"></span> Loading from GitLab</div>`; return; }
+	if (data.error) { syncFilterBar(0, 0); list.innerHTML = `<div class="error">GitLab did not answer: ${esc(data.error)}. Check <code>glab auth status</code>, then reload.</div>`; return; }
+	fillSelects(data.mrs);
+	const rows = matchRows(data.mrs);
+	syncFilterBar(rows.length, data.mrs.length);
+	const pending = needsDetails() && data.mrs.some((m) => !detailOf(m));
+	const empty = !data.mrs.length
+		? (mode === "tagged" ? "No open MRs are waiting on your review." : "You have no open MRs.")
+		: pending ? "Nothing matches yet; still loading CI and review status." : "Nothing matches the search and filters.";
+	list.innerHTML = rows.length ? rows.map(card).join("") : `<div class="empty">${empty}</div>`;
+	for (const url of jobs.keys()) if (url !== barUrl) paint(url);
+}
+
+async function load(m, force) {
+	if (cache[m] && !force) return;
+	cache[m] = null;
+	if (m === mode) render();
+	try {
+		const r = await fetch(q(`/api/mrs?mode=${m}`));
+		const body = await r.json();
+		if (!r.ok) throw new Error(body.error || r.statusText);
+		me = body.me;
+		cache[m] = body;
+		document.getElementById(`n-${m}`).textContent = body.mrs.length;
+		document.getElementById("who").textContent = `@${me}`;
+		document.getElementById("root").textContent = body.root;
+		if (force) body.mrs.forEach((x) => details.delete(`${x.projectId}!${x.iid}`));
+		if (m === mode) render();
+		loadDetails(body.mrs);
+	} catch (err) {
+		cache[m] = { error: String(err.message || err) };
+		if (m === mode) render();
+	}
+}
+
+async function loadDetails(mrs) {
+	const todo = mrs.filter((m) => !details.has(`${m.projectId}!${m.iid}`));
+	const worker = async () => {
+		for (let m; (m = todo.shift()); ) {
+			const key = `${m.projectId}!${m.iid}`;
+			try {
+				const r = await fetch(q(`/api/detail?p=${m.projectId}&iid=${m.iid}`));
+				const body = await r.json();
+				details.set(key, r.ok ? body : { error: body.error || r.statusText });
+			} catch (err) {
+				details.set(key, { error: String(err) });
+			}
+			if (needsDetails()) { queueRender(); continue; }
+			const el = document.querySelector(`[data-key="${key}"] .pills`);
+			if (el) el.innerHTML = detailPills(m, details.get(key));
+		}
+	};
+	await Promise.all([worker(), worker(), worker(), worker()]);
+}
+
+// ---------- events ----------
+
+document.getElementById("go").addEventListener("submit", async (e) => {
+	e.preventDefault();
+	const input = document.getElementById("mr-url");
+	const hint = document.getElementById("go-hint");
+	const url = input.value.trim();
+	if (!/^https?:\/\/[^/\s]+\/.+\/-\/merge_requests\/\d+/.test(url)) {
+		hint.className = "hint err";
+		hint.textContent = "That is not a merge request link. Paste one like https://gitlab.com/group/project/-/merge_requests/123.";
+		input.focus();
+		return;
+	}
+	hint.className = "hint";
+	try {
+		const job = await startReview(url);
+		barUrl = job.url;
+		paint(job.url);
+	} catch (err) {
+		hint.className = "hint err";
+		hint.textContent = String(err.message || err);
+	}
+});
+
+document.addEventListener("click", async (e) => {
+	const tab = e.target.closest(".tab");
+	if (tab) { mode = tab.dataset.mode; history.replaceState(null, "", `${location.search}#${mode}`); render(); load(mode); return; }
+	const btn = e.target.closest("button.review");
+	if (!btn || btn.disabled) return;
+	try {
+		await startReview(btn.dataset.url);
+	} catch (err) {
+		const slot = btn.closest(".mr").querySelector(".slot");
+		slot.innerHTML = `<div class="track" data-state="error"><div class="outcome"><p class="err">${esc(err.message || err)}</p></div></div>`;
+	}
+});
+document.getElementById("q").addEventListener("input", render);
+document.getElementById("q").addEventListener("keydown", (e) => {
+	if (e.key === "Escape" && e.target.value) { e.target.value = ""; render(); e.stopPropagation(); }
+});
+document.addEventListener("keydown", (e) => {
+	const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || "");
+	if (e.key === "/" && !typing && !e.metaKey && !e.ctrlKey) { e.preventDefault(); document.getElementById("q").focus(); }
+	if (e.key === "Escape") document.querySelector(".syntax[open]")?.removeAttribute("open");
+});
+document.getElementById("filters").addEventListener("click", (e) => {
+	const chip = e.target.closest(".chip");
+	if (!chip) return;
+	const c = chip.dataset.chip;
+	filters.chips = filters.chips.includes(c) ? filters.chips.filter((x) => x !== c) : [...filters.chips, c];
+	saveFilters();
+	render();
+});
+document.getElementById("f-project").addEventListener("change", (e) => { filters.project = e.target.value; saveFilters(); render(); });
+document.getElementById("f-person").addEventListener("change", (e) => { filters.person[mode] = e.target.value; saveFilters(); render(); });
+document.getElementById("f-sort").addEventListener("change", (e) => { filters.sort = e.target.value; saveFilters(); render(); });
+document.getElementById("clear").addEventListener("click", () => {
+	document.getElementById("q").value = "";
+	filters.project = "";
+	filters.person[mode] = "";
+	filters.chips = [];
+	saveFilters();
+	render();
+});
+document.getElementById("refresh").addEventListener("click", () => load(mode, true));
+
+render();
+// Reviews started before this page loaded (or from another tab) keep their tracks.
+fetch(q("/api/jobs")).then((r) => r.json()).then((list) => list.forEach((j) => (running(j) ? follow(j) : (jobs.set(j.url, j), paint(j.url))))).catch(() => {});
+load(mode).then(() => load(mode === "tagged" ? "mine" : "tagged"));
+</script>
+</body>
+</html>

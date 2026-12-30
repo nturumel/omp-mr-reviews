@@ -1,0 +1,10 @@
+{
+  "name": "omp-mr-reviews",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "GitLab MR reviews on top of Plannotator: /mr-review opens a list page of the open MRs you are a reviewer on and the open MRs you opened, and every review checks the MR out under /tmp/reviews as a git worktree of one shared clone per project and runs the review in its own omp session in a tmux window on it",
+  "omp": {
+    "extensions": ["./extension.ts"]
+  }
+}
